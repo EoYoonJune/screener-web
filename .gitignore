@@ -1,0 +1,13 @@
+.streamlit/secrets.toml
+dart_cache/
+__pycache__/
+*.pyc
+.env
+.claude/
+build.log
+
+# 기획·진행 문서: 실명·재취업·이력서 동기가 있어 공개 저장소에서 제외(로컬 전용)
+CLAUDE.md
+SCOPE.md
+STATUS.md
+HANDOFF.md

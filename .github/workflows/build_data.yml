@@ -1,0 +1,30 @@
+name: build-data
+on:
+  schedule:
+    - cron: "0 22 * * 1-5"     # 매일 07:00 KST (평일)
+  workflow_dispatch:
+    inputs:
+      year:  { description: "사업연도", default: "2026" }
+      reprt: { description: "보고서코드 11013/11012/11014/11011", default: "11014" }
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - name: build
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: |
+          python build_data.py --year "${{ inputs.year || '2026' }}" --reprt "${{ inputs.reprt || '11014' }}"
+      - name: commit
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data/metrics.csv data/meta.json
+          git diff --cached --quiet || git commit -m "data: refresh $(date -u +%F)"
+          git push

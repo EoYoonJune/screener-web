@@ -63,6 +63,7 @@ if "seen" not in ss:
 for k, v in DEFAULT.items():
     ss.setdefault(k, v)
 ss.setdefault("last_filter", None)
+ss.setdefault("last_search", "")
 ss.setdefault("pending_events", [])
 
 
@@ -84,6 +85,11 @@ st.caption(
     f"기준: {meta['period']} 보고서, {meta['compare']} 대비 · 상장사 {meta['companies']:,}사 · "
     f"데이터 생성 {meta['generated_at']} · 출처 DART 전자공시, KRX"
 )
+
+q = st.text_input(
+    "종목 검색", key="search",
+    placeholder="회사명 또는 종목코드 (입력하면 조건을 무시하고 전체에서 찾습니다)",
+).strip()
 
 if SHOW_PRESETS:
     st.write("빠른 조건")
@@ -120,28 +126,45 @@ if ss.last_filter is not None and key != ss.last_filter:
     ss.pending_events.append(("filter_apply", {**f, "result_count": int(len(out))}))
 ss.last_filter = key
 
+# 종목 검색: 입력이 있으면 조건을 무시하고 전체에서 회사명·종목코드로 찾는다
+if q:
+    ql = q.lower()
+    mask = (
+        df["corp_name"].str.lower().str.contains(ql, na=False)
+        | df["stock_code"].astype(str).str.contains(q, na=False)
+    )
+    view = df[mask].copy()
+else:
+    view = out
+if q and q != ss.last_search:
+    ss.pending_events.append(("stock_search", {"q": q, "result_count": int(len(view))}))
+ss.last_search = q
+
 
 def eok(s):
     return (pd.to_numeric(s, errors="coerce") / 1e8).round(0)
 
 
 disp = pd.DataFrame({
-    "회사명": out["corp_name"],
-    "종목코드": out["stock_code"],
-    "시장": out["market"] if "market" in out else "",
-    "매출(전년동기, 억)": eok(out["revenue_prv"]),
-    "매출(당기, 억)": eok(out["revenue_cur"]),
-    "매출 증가율(%)": (out["rev_growth"] * 100).round(1),
-    "영업이익률(전년동기, %)": (out["margin_prv"] * 100).round(1),
-    "영업이익률(당기, %)": (out["margin_cur"] * 100).round(1),
-    "이익률 개선(%p)": (out["margin_gain"] * 100).round(1),
-    "QoQ 개선": out["qoq_better"].map({True: "O", False: ""}) if meta.get("has_qoq") else "",
-    "시가총액(억)": eok(out["market_cap"]),
-    "거래대금(억)": eok(out["trade_value"]),
-    "재무제표": out["fs_div"].map({"CFS": "연결", "OFS": "별도"}),
+    "회사명": view["corp_name"],
+    "종목코드": view["stock_code"],
+    "시장": view["market"] if "market" in view else "",
+    "매출(전년동기, 억)": eok(view["revenue_prv"]),
+    "매출(당기, 억)": eok(view["revenue_cur"]),
+    "매출 증가율(%)": (view["rev_growth"] * 100).round(1),
+    "영업이익률(전년동기, %)": (view["margin_prv"] * 100).round(1),
+    "영업이익률(당기, %)": (view["margin_cur"] * 100).round(1),
+    "이익률 개선(%p)": (view["margin_gain"] * 100).round(1),
+    "QoQ 개선": view["qoq_better"].map({True: "O", False: ""}) if meta.get("has_qoq") else "",
+    "시가총액(억)": eok(view["market_cap"]),
+    "거래대금(억)": eok(view["trade_value"]),
+    "재무제표": view["fs_div"].map({"CFS": "연결", "OFS": "별도"}),
 })
 
-st.subheader(f"조건 충족 {len(disp):,}사  (전체 {len(df):,}사)")
+if q:
+    st.subheader(f"'{q}' 검색 {len(disp):,}사  (조건 무시 · 전체 {len(df):,}사)")
+else:
+    st.subheader(f"조건 충족 {len(disp):,}사  (전체 {len(df):,}사)")
 num = {c: st.column_config.NumberColumn(format="localized") for c in disp.columns
        if c.endswith("억)") or c.endswith("%)") or c.endswith("%p)")}
 st.dataframe(disp, use_container_width=True, hide_index=True, height=560,
